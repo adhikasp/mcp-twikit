@@ -1,4 +1,5 @@
 # MCP-Twikit
+[![Trust Score](https://archestra.ai/mcp-catalog/api/badge/quality/adhikasp/mcp-twikit)](https://archestra.ai/mcp-catalog/adhikasp__mcp-twikit)
 
 [![smithery badge](https://smithery.ai/badge/mcp-twikit)](https://smithery.ai/server/mcp-twikit)
 A Model Context Protocol (MCP) server for interacting with Twitter.
