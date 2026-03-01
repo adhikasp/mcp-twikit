@@ -5,6 +5,7 @@ from pathlib import Path
 import logging
 from typing import Optional, List
 import time
+from datetime import datetime
 
 # Create an MCP server
 mcp = FastMCP("mcp-twikit")
@@ -198,6 +199,172 @@ async def delete_dm(message_id: str) -> str:
     except Exception as e:
         logger.error(f"Failed to delete DM: {e}")
         return f"Failed to delete DM: {e}"
+
+@mcp.tool()
+async def get_dm_inbox(cursor: Optional[str] = None) -> str:
+    """Get your DM inbox — lists all conversations with their latest messages.
+
+    Returns conversations sorted by most recent activity, including:
+    - Conversation ID and participant info
+    - Latest message text and timestamp
+    - Whether the conversation has unread messages
+
+    Use the returned cursor for pagination to load older conversations.
+    """
+    try:
+        client = await get_twitter_client()
+
+        # Call Twitter's internal inbox endpoint directly via twikit's v11 layer
+        from twikit.client.v11 import Endpoint
+        params = {
+            'include_profile_interstitial_type': '1',
+            'include_blocking': '1',
+            'include_blocked_by': '1',
+            'include_followed_by': '1',
+            'include_want_retweets': '1',
+            'include_mute_edge': '1',
+            'include_can_dm': '1',
+            'include_can_media_tag': '1',
+            'include_ext_is_blue_verified': '1',
+            'include_ext_verified_type': '1',
+            'include_ext_profile_image_shape': '1',
+            'skip_status': '1',
+            'dm_secret_conversations_enabled': 'false',
+            'krs_registration_enabled': 'true',
+            'cards_platform': 'Web-12',
+            'include_cards': '1',
+            'include_ext_alt_text': 'true',
+            'include_ext_limited_action_results': 'true',
+            'include_quote_count': 'true',
+            'include_reply_count': '1',
+            'tweet_mode': 'extended',
+            'include_ext_views': 'true',
+            'dm_users': 'false',
+            'include_groups': 'true',
+            'include_inbox_timelines': 'true',
+            'include_ext_media_color': 'true',
+            'supports_reactions': 'true',
+            'include_ext_edit_control': 'true',
+            'include_ext_business_affiliations_label': 'true',
+            'ext': 'mediaColor,altText,mediaStats,highlightedLabel,voiceInfo,birdwatchPivot,superFollowMetadata,unmentionInfo,editControl',
+            'include_conversation_info': 'true',
+        }
+        if cursor:
+            params['cursor'] = cursor
+
+        response, _ = await client.v11.base.get(
+            Endpoint.DM_INBOX,
+            params=params,
+            headers=client.v11.base._base_headers
+        )
+
+        # Parse the response into readable markdown
+        my_user_id = await client.user_id()
+        conversations = response.get('inbox_initial_state', response).get('conversations', {})
+        users = response.get('inbox_initial_state', response).get('users', {})
+        entries = response.get('inbox_initial_state', response).get('entries', [])
+        next_cursor = response.get('inbox_initial_state', response).get('cursor', None)
+
+        # Build a map of conversation_id -> latest message
+        conv_messages = {}
+        for entry in entries:
+            msg_data = entry.get('message', {}).get('message_data', {})
+            conv_id = entry.get('message', {}).get('conversation_id', '')
+            if msg_data and conv_id:
+                conv_messages.setdefault(conv_id, []).append({
+                    'id': entry['message'].get('id', ''),
+                    'time': msg_data.get('time', ''),
+                    'text': msg_data.get('text', ''),
+                    'sender_id': msg_data.get('sender_id', ''),
+                })
+
+        result = []
+        result.append(f"# DM Inbox (Your user ID: {my_user_id})\n")
+
+        for conv_id, conv_data in conversations.items():
+            participants = conv_data.get('participants', [])
+            participant_names = []
+            for p in participants:
+                uid = p.get('user_id', '')
+                if uid == my_user_id:
+                    continue
+                user_info = users.get(uid, {})
+                name = user_info.get('name', 'Unknown')
+                screen_name = user_info.get('screen_name', uid)
+                participant_names.append(f"@{screen_name} ({name})")
+
+            status = conv_data.get('status', 'unknown')
+            read_state = '🔴 UNREAD' if status == 'HAS_MORE' or conv_data.get('notifications_disabled') is False else '✅ Read'
+
+            result.append(f"## {'  '.join(participant_names) or 'Unknown'}")
+            result.append(f"**Conversation ID:** `{conv_id}`")
+            result.append(f"**Status:** {read_state}")
+
+            # Show latest messages for this conversation
+            msgs = conv_messages.get(conv_id, [])
+            msgs.sort(key=lambda m: m.get('time', ''), reverse=True)
+            for msg in msgs[:3]:  # Show up to 3 latest messages
+                sender_info = users.get(msg['sender_id'], {})
+                sender_name = sender_info.get('screen_name', msg['sender_id'])
+                timestamp = msg.get('time', 'unknown')
+                # Convert epoch ms to readable
+                try:
+                    ts = datetime.fromtimestamp(int(timestamp) / 1000).strftime('%Y-%m-%d %H:%M')
+                except (ValueError, OSError):
+                    ts = timestamp
+                result.append(f"- **@{sender_name}** ({ts}): {msg['text']}")
+
+            result.append("---")
+
+        if next_cursor:
+            result.append(f"\n**Next cursor:** `{next_cursor}` (pass to get_dm_inbox for more)")
+
+        return "\n".join(result) if result else "No conversations found in inbox."
+    except Exception as e:
+        logger.error(f"Failed to get DM inbox: {e}")
+        return f"Failed to get DM inbox: {e}"
+
+@mcp.tool()
+async def get_dm_conversation(username: str, count: int = 20) -> str:
+    """Get DM conversation history with a specific user.
+
+    Parameters:
+        username: Twitter username (with or without @)
+        count: Maximum number of messages to retrieve (default 20)
+    """
+    try:
+        client = await get_twitter_client()
+        username = username.lstrip('@')
+        user = await client.get_user_by_screen_name(username)
+        if not user:
+            return f"Could not find user @{username}"
+
+        messages = await client.get_dm_history(user.id)
+
+        result = []
+        result.append(f"# DM Conversation with @{username} (ID: {user.id})\n")
+
+        msg_count = 0
+        for msg in messages:
+            if msg_count >= count:
+                break
+            sender = 'You' if msg.sender_id == str(await client.user_id()) else f'@{username}'
+            try:
+                ts = datetime.fromtimestamp(int(msg.time) / 1000).strftime('%Y-%m-%d %H:%M')
+            except (ValueError, OSError):
+                ts = msg.time
+            result.append(f"**{sender}** ({ts}): {msg.text}")
+            if msg.attachment:
+                result.append(f"  📎 Attachment: {msg.attachment}")
+            msg_count += 1
+
+        if not result[1:]:
+            result.append("No messages found in this conversation.")
+
+        return "\n".join(result)
+    except Exception as e:
+        logger.error(f"Failed to get DM conversation: {e}")
+        return f"Failed to get DM conversation: {e}"
 
 def convert_tweets_to_markdown(tweets) -> str:
     """Convert a list of tweets to markdown format."""
