@@ -7,7 +7,7 @@ name = "mcp-twikit"
 version = "0.1.0"
 description = "Twitter search tool for FastMCP using Twikit"
 readme = "README.md"
-requires-python = ">=3.7"
+requires-python = ">=3.10"
 license = "MIT"
 authors = [
     { name = "Adhika Setya Pramudita", email = "adhika.setya.p@gmail.com" }
