@@ -318,28 +318,13 @@ async def _parse_inbox_response(response: dict, my_user_id: str, title: str, cli
                 'sender_id': msg_data.get('sender_id', ''),
             })
 
-    # Detect stale conversations and fetch fresh messages
+    # Always fetch fresh messages for every conversation via DM_CONVERSATION
+    # inbox_initial_state.json returns stale entries; per-conversation fetch is reliable
     if client:
-        stale_conv_ids = []
-        for conv_id, conv_data in conversations.items():
-            sort_ts = conv_data.get('sort_timestamp')
-            msgs = conv_messages.get(conv_id, [])
-            if not msgs:
-                # No entries at all for this conversation
-                stale_conv_ids.append(conv_id)
-            elif sort_ts:
-                # Compare sort_timestamp with latest entry timestamp
-                latest_entry_ts = max(m.get('time', '0') for m in msgs)
-                try:
-                    if int(sort_ts) > int(latest_entry_ts):
-                        stale_conv_ids.append(conv_id)
-                except (ValueError, TypeError):
-                    pass
-
-        # Fetch fresh messages for stale conversations (batch of 5 to avoid rate limits)
         import asyncio
-        for i in range(0, len(stale_conv_ids), 5):
-            batch = stale_conv_ids[i:i+5]
+        all_conv_ids = list(conversations.keys())
+        for i in range(0, len(all_conv_ids), 5):
+            batch = all_conv_ids[i:i+5]
             tasks = [_fetch_fresh_messages(client, cid, users) for cid in batch]
             results = await asyncio.gather(*tasks)
             for cid, fresh_msgs in zip(batch, results):
