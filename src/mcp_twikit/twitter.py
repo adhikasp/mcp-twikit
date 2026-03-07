@@ -243,46 +243,22 @@ def _build_inbox_params(cursor: Optional[str] = None, filter: Optional[str] = No
 
 
 async def _fetch_fresh_messages(client, conv_id: str, users: dict) -> list:
-    """Fetch fresh messages for a conversation via DM_CONVERSATION endpoint."""
+    """Fetch fresh messages for a conversation via twikit's dm_conversation."""
     try:
-        from twikit.client.v11 import Endpoint
-        params = {
-            'include_profile_interstitial_type': '1',
-            'include_blocking': '1',
-            'include_blocked_by': '1',
-            'include_followed_by': '1',
-            'include_want_retweets': '1',
-            'include_mute_edge': '1',
-            'include_can_dm': '1',
-            'include_can_media_tag': '1',
-            'include_ext_is_blue_verified': '1',
-            'include_ext_verified_type': '1',
-            'include_ext_profile_image_shape': '1',
-            'skip_status': '1',
-            'include_conversation_info': 'true',
-            'include_cards': '1',
-            'include_ext_alt_text': 'true',
-            'tweet_mode': 'extended',
-            'ext': 'mediaColor,altText,mediaStats,highlightedLabel,voiceInfo,birdwatchPivot,superFollowMetadata,unmentionInfo,editControl',
-        }
-        url = Endpoint.DM_CONVERSATION.format(conv_id)
-        response, _ = await client.v11.base.get(
-            url,
-            params=params,
-            headers=client.v11.base._base_headers
-        )
+        response, _ = await client.v11.dm_conversation(conv_id)
         conv_state = response.get('conversation_timeline', {})
         entries = conv_state.get('entries', [])
-        # Also merge any new user info
+        # Merge any new user info
         new_users = conv_state.get('users', {})
         users.update(new_users)
 
         messages = []
         for entry in entries:
-            msg_data = entry.get('message', {}).get('message_data', {})
+            msg = entry.get('message', {})
+            msg_data = msg.get('message_data', {})
             if msg_data:
                 messages.append({
-                    'id': entry['message'].get('id', ''),
+                    'id': msg.get('id', ''),
                     'time': msg_data.get('time', ''),
                     'text': msg_data.get('text', ''),
                     'sender_id': msg_data.get('sender_id', ''),
@@ -290,7 +266,7 @@ async def _fetch_fresh_messages(client, conv_id: str, users: dict) -> list:
         return messages
     except Exception as e:
         logger.warning(f"Failed to fetch fresh messages for {conv_id}: {e}")
-        return []
+        return [{'id': '', 'time': '', 'text': f'[FETCH ERROR: {e}]', 'sender_id': ''}]
 
 
 async def _parse_inbox_response(response: dict, my_user_id: str, title: str, client=None) -> str:
@@ -441,26 +417,44 @@ async def get_dm_conversation(username: str, count: int = 20) -> str:
         if not user:
             return f"Could not find user @{username}"
 
-        messages = await client.get_dm_history(user.id)
+        my_user_id = await client.user_id()
 
-        result = []
-        result.append(f"# DM Conversation with @{username} (ID: {user.id})\n")
+        # Build conversation ID (lower ID first)
+        ids = sorted([str(my_user_id), str(user.id)], key=int)
+        conv_id = f"{ids[0]}-{ids[1]}"
 
-        msg_count = 0
-        for msg in messages:
-            if msg_count >= count:
-                break
-            sender = 'You' if msg.sender_id == str(await client.user_id()) else f'@{username}'
+        # Fetch raw conversation via v11 endpoint
+        response, _ = await client.v11.dm_conversation(conv_id)
+        conv_state = response.get('conversation_timeline', {})
+        entries = conv_state.get('entries', [])
+        conv_users = conv_state.get('users', {})
+
+        result = [f"# DM Conversation with @{username} (ID: {user.id})\n"]
+
+        messages = []
+        for entry in entries:
+            msg = entry.get('message', {})
+            msg_data = msg.get('message_data', {})
+            if msg_data:
+                messages.append(msg_data)
+
+        # Sort by time descending (newest first)
+        messages.sort(key=lambda m: m.get('time', '0'), reverse=True)
+
+        for msg_data in messages[:count]:
+            sid = msg_data.get('sender_id', '')
+            sender = 'You' if sid == str(my_user_id) else f'@{username}'
             try:
-                ts = datetime.fromtimestamp(int(msg.time) / 1000).strftime('%Y-%m-%d %H:%M')
-            except (ValueError, OSError):
-                ts = msg.time
-            result.append(f"**{sender}** ({ts}): {msg.text}")
-            if msg.attachment:
-                result.append(f"  📎 Attachment: {msg.attachment}")
-            msg_count += 1
+                ts = datetime.fromtimestamp(int(msg_data['time']) / 1000).strftime('%Y-%m-%d %H:%M')
+            except (ValueError, OSError, KeyError):
+                ts = msg_data.get('time', 'unknown')
+            text = msg_data.get('text', '')
+            result.append(f"**{sender}** ({ts}): {text}")
+            attachment = msg_data.get('attachment', {})
+            if attachment:
+                result.append(f"  📎 Attachment: {attachment}")
 
-        if not result[1:]:
+        if len(result) == 1:
             result.append("No messages found in this conversation.")
 
         return "\n".join(result)
