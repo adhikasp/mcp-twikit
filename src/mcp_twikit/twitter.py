@@ -245,7 +245,7 @@ def _build_inbox_params(cursor: Optional[str] = None, filter: Optional[str] = No
 async def _fetch_fresh_messages(client, conv_id: str, users: dict) -> list:
     """Fetch fresh messages for a conversation via twikit's dm_conversation."""
     try:
-        response, _ = await client.v11.dm_conversation(conv_id)
+        response, _ = await client.v11.dm_conversation(conv_id, None)
         conv_state = response.get('conversation_timeline', {})
         entries = conv_state.get('entries', [])
         # Merge any new user info
@@ -424,7 +424,7 @@ async def get_dm_conversation(username: str, count: int = 20) -> str:
         conv_id = f"{ids[0]}-{ids[1]}"
 
         # Fetch raw conversation via v11 endpoint
-        response, _ = await client.v11.dm_conversation(conv_id)
+        response, _ = await client.v11.dm_conversation(conv_id, None)
         conv_state = response.get('conversation_timeline', {})
         entries = conv_state.get('entries', [])
         conv_users = conv_state.get('users', {})
