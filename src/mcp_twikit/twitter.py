@@ -5,6 +5,7 @@ from pathlib import Path
 import logging
 from typing import Optional, List
 import time
+from . import getxapi
 
 # Create an MCP server
 mcp = FastMCP("mcp-twikit")
@@ -59,11 +60,25 @@ def check_rate_limit(endpoint: str) -> bool:
         return len(RATE_LIMITS[endpoint]) < 1000  # 1000 DMs per 15 minutes
     return True
 
+def has_twitter_login() -> bool:
+    return bool(USERNAME and EMAIL and PASSWORD)
+
+def getxapi_search_requested() -> bool:
+    backend = (os.getenv("TWITTER_SEARCH_BACKEND") or "auto").lower()
+    if backend == "getxapi":
+        return True
+    if backend in ("twikit", "twitter"):
+        return False
+    return bool(getxapi.api_key()) and not has_twitter_login()
+
 # Existing search and read tools
 @mcp.tool()
 async def search_twitter(query: str, sort_by: str = 'Top', count: int = 10, ctx: Context = None) -> str:
     """Search twitter with a query. Sort by 'Top' or 'Latest'"""
     try:
+        if getxapi_search_requested():
+            return getxapi.search_tweets(query, sort_by, count)
+
         client = await get_twitter_client()
         tweets = await client.search_tweet(query, product=sort_by, count=count)
         return convert_tweets_to_markdown(tweets)
