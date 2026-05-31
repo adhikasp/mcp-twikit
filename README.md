@@ -15,6 +15,30 @@ To install Twikit Twitter Search for Claude Desktop automatically via [Smithery]
 npx -y @smithery/cli install mcp-twikit --client claude
 ```
 
+### Optional GetXAPI Search
+
+`search_twitter` can use GetXAPI for read-only X/Twitter search. This lets search
+run with one API key and no Twitter login. Timeline and write tools still use the
+Twikit login path.
+
+```json
+{
+    "mcpServer": {
+        "command": "uvx",
+        "args": ["--from", "git+https://github.com/adhikasp/mcp-twikit", "mcp-twikit"],
+        "env": {
+            "TWITTER_SEARCH_BACKEND": "getxapi",
+            "GETXAPI_API_KEY": "your_getxapi_key",
+            "GETXAPI_BASE_URL": "https://api.getxapi.com"
+        }
+    }
+}
+```
+
+If `GETXAPI_API_KEY` is present and Twitter login variables are not present, search
+uses GetXAPI automatically. Set `TWITTER_SEARCH_BACKEND=twikit` to force Twikit
+search.
+
 ### Manual Installation
 ```json
 {
