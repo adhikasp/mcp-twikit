@@ -1,14 +1,17 @@
-# Smithery configuration file: https://smithery.ai/docs/config#smitheryyaml
+# Smithery configuration file: https://smithery.ai/docs/build/publish
 
 startCommand:
   type: stdio
   configSchema:
     # JSON Schema defining the configuration options for the MCP.
     type: object
-    required:
-      - twitterUsername
-      - twitterEmail
-      - twitterPassword
+    anyOf:
+      - required:
+          - twitterUsername
+          - twitterEmail
+          - twitterPassword
+      - required:
+          - xquikApiKey
     properties:
       twitterUsername:
         type: string
@@ -19,7 +22,22 @@ startCommand:
       twitterPassword:
         type: string
         description: Your Twitter password.
+      twitterSearchBackend:
+        type: string
+        enum:
+          - auto
+          - twikit
+          - xquik
+        default: auto
+        description: Search backend for search_twitter.
+      xquikApiKey:
+        type: string
+        description: Optional Xquik API key for search_twitter.
+      xquikBaseUrl:
+        type: string
+        default: https://xquik.com
+        description: Optional Xquik base URL.
   commandFunction:
     # A function that produces the CLI command to start the MCP on stdio.
     |-
-    (config) => ({ command: 'mcp-twikit', env: { TWITTER_USERNAME: config.twitterUsername, TWITTER_EMAIL: config.twitterEmail, TWITTER_PASSWORD: config.twitterPassword } })
+    (config) => ({ command: 'mcp-twikit', env: { TWITTER_USERNAME: config.twitterUsername || '', TWITTER_EMAIL: config.twitterEmail || '', TWITTER_PASSWORD: config.twitterPassword || '', TWITTER_SEARCH_BACKEND: config.twitterSearchBackend || 'auto', XQUIK_API_KEY: config.xquikApiKey || '', XQUIK_BASE_URL: config.xquikBaseUrl || '' } })

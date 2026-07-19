@@ -18,17 +18,45 @@ npx -y @smithery/cli install mcp-twikit --client claude
 ### Manual Installation
 ```json
 {
-    "mcpServer": {
-        "command": "uvx",
-        "args": ["--from", "git+https://github.com/adhikasp/mcp-twikit", "mcp-twikit"],
-        "env": {
-            "TWITTER_USERNAME": "@example",
-            "TWITTER_EMAIL": "me@example.com",
-            "TWITTER_PASSWORD": "secret",
+    "mcpServers": {
+        "mcp-twikit": {
+            "command": "uvx",
+            "args": ["--from", "git+https://github.com/adhikasp/mcp-twikit", "mcp-twikit"],
+            "env": {
+                "TWITTER_USERNAME": "@example",
+                "TWITTER_EMAIL": "me@example.com",
+                "TWITTER_PASSWORD": "secret"
+            }
         }
     }
 }
 ```
+
+### Optional Xquik Search
+
+`search_twitter` can use Xquik for read-only X/Twitter search. This lets search
+run with one API key and no Twitter login. Timeline and write tools still use the
+Twikit login path.
+
+```json
+{
+    "mcpServers": {
+        "mcp-twikit": {
+            "command": "uvx",
+            "args": ["--from", "git+https://github.com/adhikasp/mcp-twikit", "mcp-twikit"],
+            "env": {
+                "TWITTER_SEARCH_BACKEND": "xquik",
+                "XQUIK_API_KEY": "xq_your_key",
+                "XQUIK_BASE_URL": "https://xquik.com"
+            }
+        }
+    }
+}
+```
+
+If `XQUIK_API_KEY` is present and Twitter login variables are not present, search
+uses Xquik automatically. Set `TWITTER_SEARCH_BACKEND=twikit` to force Twikit
+search.
 
 ## Example usage
 
@@ -167,3 +195,5 @@ I'll summarize the key highlights from your Twitter timeline:
 
 Would you like me to elaborate on any of these tweets or provide more context about any specific post?
 ```
+
+Xquik is an independent third-party service. Not affiliated with X Corp. "Twitter" and "X" are trademarks of X Corp.
