@@ -1,5 +1,5 @@
 import os
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import requests
 
@@ -16,10 +16,10 @@ def base_url() -> str:
     return (os.getenv("XQUIK_BASE_URL", "").strip() or DEFAULT_BASE_URL).rstrip("/")
 
 
-def build_headers(key: str) -> Dict[str, str]:
+def build_headers(key: str) -> dict[str, str]:
     if key.startswith("xq_"):
         return {"x-api-key": key, "Accept": "application/json"}
-    return {"Authorization": "Bearer {}".format(key), "Accept": "application/json"}
+    return {"Authorization": f"Bearer {key}", "Accept": "application/json"}
 
 
 def normalize_sort(sort_by: str) -> str:
@@ -41,7 +41,7 @@ def search_tweets(
         raise RuntimeError("XQUIK_API_KEY is required for Xquik search.")
 
     response = session.get(
-        "{}{}".format(base_url(), SEARCH_PATH),
+        f"{base_url()}{SEARCH_PATH}",
         params={
             "q": query,
             "queryType": normalize_sort(sort_by),
@@ -52,16 +52,14 @@ def search_tweets(
     )
     if not response.ok:
         raise RuntimeError(
-            "Xquik search failed with status {}: {}".format(
-                response.status_code,
-                response.text[:240],
-            )
+            f"Xquik search failed with status {response.status_code}: "
+            f"{response.text[:240]}"
         )
 
     return tweets_to_markdown(extract_tweets(response.json()))
 
 
-def extract_tweets(payload: Any) -> List[Dict[str, Any]]:
+def extract_tweets(payload: Any) -> list[dict[str, Any]]:
     if isinstance(payload, list):
         return [tweet for tweet in payload if isinstance(tweet, dict)]
     if not isinstance(payload, dict):
@@ -78,7 +76,7 @@ def extract_tweets(payload: Any) -> List[Dict[str, Any]]:
     return []
 
 
-def tweets_to_markdown(tweets: List[Dict[str, Any]]) -> str:
+def tweets_to_markdown(tweets: list[dict[str, Any]]) -> str:
     if not tweets:
         return "No tweets found."
 
@@ -93,9 +91,9 @@ def tweets_to_markdown(tweets: List[Dict[str, Any]]) -> str:
         text = first_string(tweet, "text", "full_text", "content")
         tweet_id = first_string(tweet, "id", "id_str", "tweetId", "tweet_id")
 
-        result.append("### @{}".format(username))
+        result.append(f"### @{username}")
         if created_at:
-            result.append("**{}**".format(created_at))
+            result.append(f"**{created_at}**")
         if text:
             result.append(text)
         result.append(
@@ -107,13 +105,13 @@ def tweets_to_markdown(tweets: List[Dict[str, Any]]) -> str:
             )
         )
         if tweet_id and username != "unknown":
-            result.append("https://x.com/{}/status/{}".format(username, tweet_id))
+            result.append(f"https://x.com/{username}/status/{tweet_id}")
         result.append("---")
 
     return "\n".join(result)
 
 
-def first_dict(value: Dict[str, Any], *keys: str) -> Optional[Dict[str, Any]]:
+def first_dict(value: dict[str, Any], *keys: str) -> dict[str, Any] | None:
     for key in keys:
         nested = value.get(key)
         if isinstance(nested, dict):
@@ -121,7 +119,7 @@ def first_dict(value: Dict[str, Any], *keys: str) -> Optional[Dict[str, Any]]:
     return None
 
 
-def first_string(value: Dict[str, Any], *keys: str) -> str:
+def first_string(value: dict[str, Any], *keys: str) -> str:
     for key in keys:
         item = value.get(key)
         if isinstance(item, str):
@@ -131,7 +129,7 @@ def first_string(value: Dict[str, Any], *keys: str) -> str:
     return ""
 
 
-def first_number(value: Dict[str, Any], *keys: str) -> int:
+def first_number(value: dict[str, Any], *keys: str) -> int:
     metrics = first_dict(value, "public_metrics", "metrics") or {}
     for source in (value, metrics):
         for key in keys:

@@ -123,14 +123,18 @@ class XquikSearchTests(unittest.TestCase):
         )
 
     def test_missing_key_raises_clear_error(self):
-        with patch.dict(os.environ, {}, clear=True):
-            with self.assertRaisesRegex(RuntimeError, "XQUIK_API_KEY"):
-                xquik.search_tweets("Xquik Agent", "Top", 10, session=FakeSession(None))
+        with (
+            patch.dict(os.environ, {}, clear=True),
+            self.assertRaisesRegex(RuntimeError, "XQUIK_API_KEY"),
+        ):
+            xquik.search_tweets("Xquik Agent", "Top", 10, session=FakeSession(None))
 
     def test_whitespace_only_key_is_missing(self):
-        with patch.dict(os.environ, {"XQUIK_API_KEY": "   "}, clear=True):
-            with self.assertRaisesRegex(RuntimeError, "XQUIK_API_KEY"):
-                xquik.search_tweets("Xquik Agent", "Top", 10, session=FakeSession(None))
+        with (
+            patch.dict(os.environ, {"XQUIK_API_KEY": "   "}, clear=True),
+            self.assertRaisesRegex(RuntimeError, "XQUIK_API_KEY"),
+        ):
+            xquik.search_tweets("Xquik Agent", "Top", 10, session=FakeSession(None))
 
 
 if __name__ == "__main__":
